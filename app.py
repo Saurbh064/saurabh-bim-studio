@@ -7,6 +7,7 @@ from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
 import os
 import io
 import json
+import uuid
 
 from engines.layout_solver import generate_plan_option, generate_master_all_floors_dxf
 from engines.elevation_dims import generate_front_elevation_dxf
@@ -22,8 +23,6 @@ from engines.bep_parser import (
     parse_full_bep_and_brief,
 )
 from engines.cad_auditor import audit_and_fix_dxf
-
-os.makedirs("outputs", exist_ok=True)
 
 st.set_page_config(
     page_title="Saurabh BIM Studio | Global AI CAD & 3D BIM",
@@ -154,9 +153,10 @@ st.markdown(
 )
 
 
-# ================= SESSION STATE INITIALIZATION =================
+# ================= SESSION STATE & PRIVATE USER DIRECTORY =================
 def init_state():
     defaults = {
+        "session_id": f"sess_{uuid.uuid4().hex[:12]}",
         "active_page": "2d",
         "cfg_region": "India (NBC 2016)",
         "cfg_roof": "Auto (Region Default)",
@@ -171,8 +171,8 @@ def init_state():
         "cfg_rate": 1850,
         "cfg_api_key": "",
         "last_pdf_sig": None,
-        "project_source": "Default Project (33' × 67' Mixed Use)",
-        "parse_msg": "Ready — Upload a Client BEP PDF or customize parameters below.",
+        "project_source": "Demo Preview — Upload Your PDF to Replace",
+        "parse_msg": "Viewing Demo Preview — Upload your Client BEP PDF above or edit parameters below.",
         "extracted_spec": {
             "project_type": "Mixed Use",
             "bhk": "2BHK",
@@ -214,6 +214,10 @@ def sync_rate_for_region():
 
 init_state()
 
+# Private per-user output directory (prevents file clash between concurrent visitors)
+OUT_DIR = os.path.join("outputs", st.session_state["session_id"])
+os.makedirs(OUT_DIR, exist_ok=True)
+
 
 def render_dxf_preview(dxf_path, figsize=(6.8, 6.8), dpi=160):
     doc = ezdxf.readfile(dxf_path)
@@ -231,7 +235,7 @@ def render_dxf_preview(dxf_path, figsize=(6.8, 6.8), dpi=160):
 
 
 # ================= TOP HEADER (COMPACT & LIFTED) =================
-hdr_left, hdr_right = st.columns([2.3, 1.0])
+hdr_left, hdr_right = st.columns([2.2, 1.1])
 with hdr_left:
     st.title("🏗️ Saurabh BIM Studio — AI CAD & 3D BIM")
     st.caption("India (NBC 2016) • USA (IRC) • UK (Building Regs) • Austria (OIB) | AutoCAD (.dxf) + Live 3D + Editable Revit (.ifc)")
@@ -283,6 +287,7 @@ if st.session_state["active_page"] in ("2d", "3d"):
                 label_visibility="collapsed",
                 key="direct_bep_uploader",
             )
+            st.caption("🔒 Processed privately in your session — files are never stored.")
             if brief_pdf is not None:
                 file_sig = f"{brief_pdf.name}_{brief_pdf.size}"
                 if st.session_state.get("last_pdf_sig") != file_sig:
@@ -291,7 +296,7 @@ if st.session_state["active_page"] in ("2d", "3d"):
                         spec, msg = parse_full_bep_and_brief(raw_txt, st.session_state.get("cfg_api_key", ""))
                         st.session_state["last_pdf_sig"] = file_sig
                         st.session_state["parse_msg"] = msg
-                        apply_spec_to_state(spec, f"Uploaded BEP: {brief_pdf.name}")
+                        apply_spec_to_state(spec, f"Your BEP: {brief_pdf.name}")
                         st.rerun()
 
             with st.expander("⚙️ Optional: Custom Gemini API Key"):
@@ -328,7 +333,7 @@ if st.session_state["active_page"] in ("2d", "3d"):
             if st.button("▶ Load Demo Example", use_container_width=True):
                 spec, msg = parse_full_bep_and_brief(SAMPLE_MIXED_USE_BEP, st.session_state.get("cfg_api_key", ""))
                 st.session_state["parse_msg"] = msg
-                apply_spec_to_state(spec, "For Example: Sample 33'×67' Mixed-Use")
+                apply_spec_to_state(spec, "Demo Preview — Sample 33'×67' Mixed-Use")
                 st.rerun()
 
 # ================= READ ACTIVE PROJECT PARAMETERS =================
@@ -386,7 +391,7 @@ if st.session_state["active_page"] == "2d":
     is_sect = "Section" in plan_option
 
     if is_elev:
-        dxf_out = "outputs/Front_Elevation_2D.dxf"
+        dxf_out = os.path.join(OUT_DIR, "Front_Elevation_2D.dxf")
         dxf_path, _, bw, bl = generate_front_elevation_dxf(
             plot_w=plot_w, plot_l=plot_l, facing=facing, output_path=dxf_out,
             project_type=project_type, corner_plot=corner_plot,
@@ -398,7 +403,7 @@ if st.session_state["active_page"] == "2d":
         ]
         nbc_report = []
     elif is_sect:
-        dxf_out = "outputs/Building_Section_AA.dxf"
+        dxf_out = os.path.join(OUT_DIR, "Building_Section_AA.dxf")
         dxf_path, _, bw, bl = generate_section_aa_dxf(
             plot_w=plot_w, plot_l=plot_l, facing=facing, output_path=dxf_out,
             project_type=project_type, corner_plot=corner_plot,
@@ -411,7 +416,7 @@ if st.session_state["active_page"] == "2d":
         nbc_report = []
     else:
         safe_name = plan_option.split("(")[0].strip().replace(" ", "_")
-        dxf_out = f"outputs/{safe_name}_BEP_v3.dxf"
+        dxf_out = os.path.join(OUT_DIR, f"{safe_name}_BEP_v3.dxf")
         dxf_path, bw, bl, qc_logs, nbc_report = generate_plan_option(
             plot_w=plot_w, plot_l=plot_l, facing=facing, option=plan_option, output_path=dxf_out,
             front_parking=front_parking, attached_toilet=attached_toilet, custom_layers=cur.get("layers"),
@@ -421,7 +426,7 @@ if st.session_state["active_page"] == "2d":
 
     master_dxf_path = generate_master_all_floors_dxf(
         plot_w=plot_w, plot_l=plot_l, facing=facing,
-        output_path="outputs/Master_BEP_All_Floors_Elev_Section.dxf",
+        output_path=os.path.join(OUT_DIR, "Master_BEP_All_Floors_Elev_Section.dxf"),
         front_parking=front_parking, attached_toilet=attached_toilet, custom_layers=cur.get("layers"),
         project_type=project_type, bhk=bhk, corner_plot=corner_plot,
         setbacks=eff_sb, balcony_proj=balcony_proj,
@@ -441,7 +446,7 @@ if st.session_state["active_page"] == "2d":
     m3.metric("Ext. Wall Thickness", f"{round(reg_prof['ext_wall_ft'] * 304.8)} mm")
     m4.metric("Floor Height", f"{reg_prof['floor_h_ft']} ft ({round(reg_prof['floor_h_ft'] * 0.3048, 2)} m)")
 
-    # 2. COMPLETE 6-IN-1 MASTER AUTOCAD SHEET SHOWN DIRECTLY BY DEFAULT (NO CLICK NEEDED!)
+    # 2. COMPLETE 6-IN-1 MASTER AUTOCAD SHEET SHOWN DIRECTLY BY DEFAULT
     st.image(
         render_dxf_preview(master_dxf_path, figsize=(18, 5.2), dpi=180),
         caption="Complete 6-in-1 AutoCAD Model Space (All Floors + 2D Elevation + 2D Section A-A + Auto-Dimensions)",
@@ -559,7 +564,7 @@ elif st.session_state["active_page"] == "3d":
         region=region, roof_style=roof_style,
     )
     reg_slug = region.split(" ")[0]
-    ifc_path = export_bim_to_ifc(bim_spec, output_path=f"outputs/SaurabhBIM_{reg_slug}_3D.ifc")
+    ifc_path = export_bim_to_ifc(bim_spec, output_path=os.path.join(OUT_DIR, f"SaurabhBIM_{reg_slug}_3D.ifc"))
 
     total_openings = sum(len(w.get("openings", [])) for w in bim_spec["walls"])
     total_grids = len(bim_spec.get("grids", {}).get("u_axes", [])) + len(bim_spec.get("grids", {}).get("v_axes", []))
@@ -634,6 +639,7 @@ else:
 
     with st.container(border=True):
         existing_dxf = st.file_uploader("Upload Any Existing .dxf File", type=["dxf"])
+        st.caption("🔒 Processed privately in your session — uploaded CAD files are never stored.")
         std_rules = {
             "units": "Feet",
             "insunits_code": 2,
@@ -648,7 +654,7 @@ else:
             ],
         }
         if existing_dxf is not None:
-            temp_in = "outputs/uploaded_audit.dxf"
+            temp_in = os.path.join(OUT_DIR, "uploaded_audit.dxf")
             with open(temp_in, "wb") as f:
                 f.write(existing_dxf.getbuffer())
             fixed_path, logs, count = audit_and_fix_dxf(temp_in, std_rules)
