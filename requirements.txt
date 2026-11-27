@@ -1,0 +1,8 @@
+streamlit
+pandas
+matplotlib
+ezdxf
+plotly
+openpyxl
+pypdf
+google-genai
