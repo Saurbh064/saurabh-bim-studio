@@ -30,7 +30,7 @@ st.set_page_config(
     layout="wide",
 )
 
-# ================= CUSTOM UI / UX CSS (Lifted Header + Large Readable Fonts + Bold Buttons) =================
+# ================= CUSTOM UI / UX CSS (Desktop Large Fonts + Mobile Responsive) =================
 st.markdown(
     """
     <style>
@@ -147,6 +147,57 @@ st.markdown(
         border: 1.5px solid rgba(14, 165, 233, 0.5);
         margin-bottom: 0.4rem;
     }
+
+    /* 7. Mobile-Only Notice Banner (Hidden on Laptop/Desktop) */
+    .mobile-banner {
+        display: none;
+        padding: 10px 14px;
+        margin-bottom: 12px;
+        border-radius: 10px;
+        background-color: rgba(245, 158, 11, 0.16);
+        border: 1.5px solid rgba(245, 158, 11, 0.6);
+        font-size: 14px !important;
+        line-height: 1.4 !important;
+    }
+
+    /* 8. Auto-Adjust Fonts & Spacing on Mobile Screens */
+    @media (max-width: 768px) {
+        .mobile-banner {
+            display: block !important;
+        }
+        .block-container {
+            padding-top: 0.5rem !important;
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+        }
+        html, body, .stApp,
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] li {
+            font-size: 14px !important;
+        }
+        h1 { font-size: 1.45rem !important; }
+        h2 { font-size: 1.2rem !important; }
+        h3 { font-size: 1.05rem !important; }
+        [data-testid="stWidgetLabel"] p, label {
+            font-size: 14px !important;
+        }
+        div.stButton > button, div.stDownloadButton > button {
+            padding: 0.5rem 0.75rem !important;
+        }
+        div.stButton > button p, div.stDownloadButton > button p {
+            font-size: 15px !important;
+        }
+        [data-testid="stMetricLabel"] p {
+            font-size: 13.5px !important;
+        }
+        [data-testid="stMetricValue"] div {
+            font-size: 1.45rem !important;
+        }
+        .status-pill {
+            font-size: 13px !important;
+            padding: 5px 10px;
+        }
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -233,6 +284,12 @@ def render_dxf_preview(dxf_path, figsize=(6.8, 6.8), dpi=160):
     buf.seek(0)
     return buf
 
+
+# ================= MOBILE-ONLY DESKTOP RECOMMENDATION BANNER =================
+st.markdown(
+    "<div class='mobile-banner'>💻 <b>Best on Laptop / Desktop:</b> For crisp 2D CAD zoom, 3D BIM orbiting & Revit (.ifc) downloads, open on a PC or enable <b>Desktop Mode</b>.</div>",
+    unsafe_allow_html=True,
+)
 
 # ================= TOP HEADER (COMPACT & LIFTED) =================
 hdr_left, hdr_right = st.columns([2.2, 1.1])
